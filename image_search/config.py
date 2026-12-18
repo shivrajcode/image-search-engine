@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     default_top_k: int = Field(default=24, ge=1)
     max_top_k: int = Field(default=100, ge=1)
     recognition_top_k: int = Field(default=5, ge=1)
+
+    serpapi_api_key: SecretStr | None = None
+    """Enables web search (Google Lens via SerpApi) when set."""
+    web_language: str = "en"
+    web_country: str = "us"
+    web_timeout_seconds: float = Field(default=30.0, gt=0)
 
     @property
     def images_dir(self) -> Path:
