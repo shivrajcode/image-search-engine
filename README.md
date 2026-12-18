@@ -7,11 +7,14 @@ A self-hosted visual search engine in the spirit of Google Lens. Point it at you
 - **Region**: drag a box over part of the photo to search for just that object.
 - **Text**: describe what you want ("red running shoes") and get matching images.
 - **Similar items**: from any result, jump to the images most like it.
+- **The web, via Google Lens** (optional): matching pages, related Google searches, and for
+  products a **Where to buy** list with store, price, stock and a Buy link.
 
 Each image search also **recognizes** what the photo shows, as a ranked list of labels from a
 vocabulary you can replace with your own categories.
 
-It searches the images *you* index. It does not crawl or search the web.
+Your catalog is searched locally. Web results come from Google Lens through
+[SerpApi](https://serpapi.com/google-lens-api) and are enabled by setting an API key.
 
 ## How it works
 
@@ -70,11 +73,34 @@ image-search ingest --manifest catalog.csv
 Paths are relative to the CSV file. Metadata is recorded when an image is first indexed;
 re-ingesting identical image bytes reports it as already indexed and leaves it unchanged.
 
+## Web search and shopping links (Google Lens)
+
+1. Create a [SerpApi](https://serpapi.com) account and copy your API key.
+2. Put it in a `.env` file next to where you run the server (see `.env.example`), or in the
+   environment:
+
+   ```bash
+   IMAGE_SEARCH_SERPAPI_API_KEY=your-key
+   ```
+3. Restart `image-search serve`. Image searches now also show **From the web**.
+
+How it works: the query image, or the selected region, is re-encoded as a JPEG under 450 KB,
+uploaded to SerpApi's Image API, and searched with `engine=google_lens`. Matches that Google
+shows with a price are listed under **Where to buy**; the rest are **Visual matches**.
+
+- **Cost:** each new web search uses one SerpApi search credit (and possibly the upload, see
+  SerpApi's pricing). Repeating the same image and region within an hour is served from a local
+  cache at no cost. Text searches and "Similar" never call the web.
+- **Privacy:** query images are sent to SerpApi and Google. Images you add to your catalog are
+  never sent.
+- Prices, stock and stores are whatever Google Lens returns; not every product shows a price.
+
 ## Docker
 
 ```bash
 docker build -t image-search-engine .
-docker run -p 8000:8000 -v image-search-data:/data image-search-engine
+docker run -p 8000:8000 -v image-search-data:/data \
+    -e IMAGE_SEARCH_SERPAPI_API_KEY=your-key image-search-engine   # key optional
 docker exec -it <container> image-search ingest /data/incoming --recursive
 ```
 
@@ -87,12 +113,13 @@ Interactive docs are served at `/docs`.
 | Method & path | Purpose |
 | --- | --- |
 | `POST /api/search/image` | Multipart `file`; optional `k` and a region `crop_x`, `crop_y`, `crop_w`, `crop_h` (fractions 0–1). Returns `labels` and `results`. |
+| `POST /api/search/web` | Multipart `file` and optional region. Google Lens results: `products` (with `price`), `pages`, `related`, `google_lens_url`. `503` when no SerpApi key is set, `502` when the provider fails. |
 | `GET /api/search/text?q=…&k=…` | Text-to-image search. |
 | `GET /api/images/{id}/similar?k=…` | Images similar to an indexed one. |
 | `POST /api/images` | Multipart `file`; optional `title`, `source_url` (http/https), `tags` (comma-separated). `201` when added, `200` when it was already indexed. |
 | `GET /api/images?offset=&limit=` | List the catalog, newest first. |
 | `GET /api/images/{id}` · `DELETE /api/images/{id}` | Read or remove one image. |
-| `GET /api/health` | Status, model and image count. |
+| `GET /api/health` | Status, model, image count and whether web search is enabled. |
 
 Each result carries a `score` (cosine similarity) and the image's `url` under `/files/`.
 
@@ -125,6 +152,9 @@ Environment variables (or a `.env` file):
 | `IMAGE_SEARCH_MAX_IMAGE_PIXELS` | `40000000` | Rejects decompression bombs. |
 | `IMAGE_SEARCH_DEFAULT_TOP_K` / `MAX_TOP_K` | `24` / `100` | Result counts. |
 | `IMAGE_SEARCH_RECOGNITION_TOP_K` | `5` | Labels returned per image search. |
+| `IMAGE_SEARCH_SERPAPI_API_KEY` | unset | Enables web search through Google Lens. |
+| `IMAGE_SEARCH_WEB_LANGUAGE` / `WEB_COUNTRY` | `en` / `us` | Language and country of web results (affects stores and currency). |
+| `IMAGE_SEARCH_WEB_TIMEOUT_SECONDS` | `30` | Timeout for each SerpApi request. |
 
 Changing the model makes stored vectors incompatible. The server then refuses to start until
 you run `image-search reindex`, which re-embeds every stored image.
