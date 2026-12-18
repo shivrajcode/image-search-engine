@@ -7,8 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# CPU-only PyTorch: the default wheel bundles CUDA and is several GB larger.
-RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+# CPU-only PyTorch and a matching torchvision (open_clip needs both from the same build);
+# the default wheels bundle CUDA and are several GB larger.
+RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2" torchvision
 
 COPY pyproject.toml README.md ./
 COPY image_search ./image_search
