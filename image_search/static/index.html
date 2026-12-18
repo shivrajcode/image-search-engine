@@ -65,6 +65,23 @@
             <h2>Looks like</h2>
             <ul class="chips" id="label-chips"></ul>
           </div>
+          <section class="web" id="web" hidden aria-labelledby="web-title">
+            <div class="results-header">
+              <h2 id="web-title">From the web</h2>
+              <span class="status" id="web-status" role="status" aria-live="polite"></span>
+              <a class="link lens-link" id="lens-link" target="_blank" rel="noopener noreferrer" hidden>Open in Google Lens ↗</a>
+            </div>
+            <ul class="chips" id="related" aria-label="Related searches"></ul>
+            <div id="shop-section" hidden>
+              <h3 class="web-section-title">Where to buy</h3>
+              <div class="grid" id="shop"></div>
+            </div>
+            <div id="pages-section" hidden>
+              <h3 class="web-section-title">Visual matches</h3>
+              <div class="grid" id="pages"></div>
+            </div>
+          </section>
+
           <div class="results-header">
             <h2 id="results-title">Results</h2>
             <span class="status" id="search-status" role="status" aria-live="polite"></span>
@@ -124,6 +141,19 @@
           <a class="link source" target="_blank" rel="noopener noreferrer nofollow">Visit ↗</a>
           <button class="link danger delete" type="button" hidden>Delete</button>
         </div>
+      </div>
+    </article>
+  </template>
+
+  <template id="web-card-template">
+    <article class="card web-card">
+      <a class="thumb" target="_blank" rel="noopener noreferrer nofollow"><img loading="lazy" alt="" referrerpolicy="no-referrer"></a>
+      <div class="card-body">
+        <h3 class="card-title"></h3>
+        <p class="card-source"><img class="favicon" alt="" referrerpolicy="no-referrer"><span></span></p>
+        <p class="card-price"></p>
+        <p class="card-meta"></p>
+        <a class="btn buy" target="_blank" rel="noopener noreferrer nofollow"></a>
       </div>
     </article>
   </template>

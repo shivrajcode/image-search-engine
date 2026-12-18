@@ -40,6 +40,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    # httpx logs full request URLs at INFO, and SerpApi URLs carry the API key.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings()
 
     if args.command == "serve":

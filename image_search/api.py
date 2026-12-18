@@ -35,8 +35,9 @@ from .engine import (
     SearchHit,
     build_engine,
 )
-from .images import CropBox, InvalidImageError
+from .images import CropBox, InvalidImageError, crop, decode_image
 from .store import ImageRecord
+from .web_search import LensWebSearch, Price, WebMatch, WebSearchError
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -99,11 +100,62 @@ class ImageListOut(BaseModel):
     items: list[ImageOut]
 
 
+class PriceOut(BaseModel):
+    value: str
+    amount: float | None
+    currency: str | None
+
+
+class WebMatchOut(BaseModel):
+    title: str
+    link: str
+    source: str | None
+    source_icon: str | None
+    thumbnail: str | None
+    price: PriceOut | None
+    in_stock: bool | None
+    rating: float | None
+    reviews: int | None
+
+    @classmethod
+    def from_match(cls, match: WebMatch) -> WebMatchOut:
+        price: Price | None = match.price
+        return cls(
+            title=match.title,
+            link=match.link,
+            source=match.source,
+            source_icon=match.source_icon,
+            thumbnail=match.thumbnail,
+            price=None
+            if price is None
+            else PriceOut(value=price.value, amount=price.amount, currency=price.currency),
+            in_stock=match.in_stock,
+            rating=match.rating,
+            reviews=match.reviews,
+        )
+
+
+class RelatedSearchOut(BaseModel):
+    query: str
+    link: str | None
+    thumbnail: str | None
+
+
+class WebSearchOut(BaseModel):
+    products: list[WebMatchOut]
+    """Listings with a price: where to buy what the image shows."""
+    pages: list[WebMatchOut]
+    """Other web pages with visually matching images."""
+    related: list[RelatedSearchOut]
+    google_lens_url: str | None
+
+
 class HealthOut(BaseModel):
     status: str
     version: str
     model: str
     images: int
+    web_search: bool
 
 
 # -- dependencies & helpers -----------------------------------------------------------------
@@ -117,8 +169,13 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+def get_web_search(request: Request) -> LensWebSearch | None:
+    return request.app.state.web
+
+
 EngineDep = Annotated[SearchEngine, Depends(get_engine)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+WebSearchDep = Annotated[LensWebSearch | None, Depends(get_web_search)]
 
 
 def _read_upload(upload: UploadFile, max_bytes: int) -> bytes:
@@ -136,14 +193,34 @@ def _resolve_k(k: int | None, settings: Settings) -> int:
     return settings.default_top_k if k is None else k
 
 
+def _region(*values: float | None) -> CropBox | None:
+    if all(v is None for v in values):
+        return None
+    if any(v is None for v in values):
+        raise HTTPException(422, "crop_x, crop_y, crop_w and crop_h must be given together")
+    return CropBox(*values)  # type: ignore[arg-type]
+
+
+CropX = Annotated[float | None, Form(ge=0, le=1)]
+CropY = Annotated[float | None, Form(ge=0, le=1)]
+CropW = Annotated[float | None, Form(gt=0, le=1)]
+CropH = Annotated[float | None, Form(gt=0, le=1)]
+
+
 # -- routes ---------------------------------------------------------------------------------
 
 router = APIRouter(prefix="/api")
 
 
 @router.get("/health", response_model=HealthOut)
-def health(engine: EngineDep) -> HealthOut:
-    return HealthOut(status="ok", version=__version__, model=engine.model_id, images=engine.count())
+def health(engine: EngineDep, web: WebSearchDep) -> HealthOut:
+    return HealthOut(
+        status="ok",
+        version=__version__,
+        model=engine.model_id,
+        images=engine.count(),
+        web_search=web is not None,
+    )
 
 
 @router.post("/search/image", response_model=ImageSearchOut)
@@ -152,24 +229,57 @@ def search_by_image(
     settings: SettingsDep,
     file: Annotated[UploadFile, File(description="The query image")],
     k: Annotated[int | None, Form(ge=1)] = None,
-    crop_x: Annotated[float | None, Form(ge=0, le=1)] = None,
-    crop_y: Annotated[float | None, Form(ge=0, le=1)] = None,
-    crop_w: Annotated[float | None, Form(gt=0, le=1)] = None,
-    crop_h: Annotated[float | None, Form(gt=0, le=1)] = None,
+    crop_x: CropX = None,
+    crop_y: CropY = None,
+    crop_w: CropW = None,
+    crop_h: CropH = None,
 ) -> ImageSearchOut:
     """Search by image. Optionally restrict the query to a region given in 0..1 coordinates."""
-    crop_values = (crop_x, crop_y, crop_w, crop_h)
-    region = None
-    if any(v is not None for v in crop_values):
-        if any(v is None for v in crop_values):
-            raise HTTPException(422, "crop_x, crop_y, crop_w and crop_h must be given together")
-        region = CropBox(crop_x, crop_y, crop_w, crop_h)  # type: ignore[arg-type]
-
+    region = _region(crop_x, crop_y, crop_w, crop_h)
     data = _read_upload(file, settings.max_upload_bytes)
     result = engine.search_by_image(data, _resolve_k(k, settings), region)
     return ImageSearchOut(
         labels=[LabelOut(label=lbl.label, score=lbl.score) for lbl in result.labels],
         results=_hits_out(result.hits),
+    )
+
+
+@router.post("/search/web", response_model=WebSearchOut)
+def search_web(
+    web: WebSearchDep,
+    settings: SettingsDep,
+    file: Annotated[UploadFile, File(description="The query image")],
+    crop_x: CropX = None,
+    crop_y: CropY = None,
+    crop_w: CropW = None,
+    crop_h: CropH = None,
+) -> WebSearchOut:
+    """Search the web with Google Lens: matching pages, related searches and where to buy.
+
+    The query image (or region) is sent to SerpApi and Google. Identical queries within an
+    hour are answered from a local cache and not billed again.
+    """
+    if web is None:
+        raise HTTPException(503, "web search is not configured: set IMAGE_SEARCH_SERPAPI_API_KEY")
+    region = _region(crop_x, crop_y, crop_w, crop_h)
+    data = _read_upload(file, settings.max_upload_bytes)
+    decoded = decode_image(data, settings.max_image_pixels)
+    query = decoded.image if region is None else crop(decoded.image, region)
+    cache_key = decoded.sha256
+    if region is not None:
+        cache_key += f":{region.x:.4f},{region.y:.4f},{region.width:.4f},{region.height:.4f}"
+    try:
+        result = web.search(query, cache_key)
+    except WebSearchError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return WebSearchOut(
+        products=[WebMatchOut.from_match(m) for m in result.products],
+        pages=[WebMatchOut.from_match(m) for m in result.pages],
+        related=[
+            RelatedSearchOut(query=r.query, link=r.link, thumbnail=r.thumbnail)
+            for r in result.related
+        ],
+        google_lens_url=result.google_lens_url,
     )
 
 
@@ -256,9 +366,22 @@ def delete_image(image_id: int, engine: EngineDep) -> Response:
 # -- application ----------------------------------------------------------------------------
 
 
+def build_web_search(settings: Settings) -> LensWebSearch | None:
+    """The Google Lens web search client, or ``None`` when no SerpApi key is configured."""
+    if settings.serpapi_api_key is None or not settings.serpapi_api_key.get_secret_value():
+        return None
+    return LensWebSearch(
+        settings.serpapi_api_key.get_secret_value(),
+        language=settings.web_language,
+        country=settings.web_country,
+        timeout=settings.web_timeout_seconds,
+    )
+
+
 def create_app(
     settings: Settings | None = None,
     engine_factory: Callable[[Settings], SearchEngine] = build_engine,
+    web_search_factory: Callable[[Settings], LensWebSearch | None] = build_web_search,
 ) -> FastAPI:
     """Build the app. The engine (and model) load once at startup, in a worker thread."""
     settings = settings or Settings()
@@ -268,10 +391,13 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = await run_in_threadpool(engine_factory, settings)
         app.state.engine = engine
+        app.state.web = web_search_factory(settings)
         try:
             yield
         finally:
             engine.close()
+            if app.state.web is not None:
+                app.state.web.close()
 
     app = FastAPI(title="Image Search Engine", version=__version__, lifespan=lifespan)
     app.state.settings = settings
