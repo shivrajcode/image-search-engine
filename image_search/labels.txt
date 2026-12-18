@@ -1,0 +1,226 @@
+# Built-in recognition vocabulary: one label per line, blank lines and '#' comments ignored.
+# Replace it with your own list via IMAGE_SEARCH_LABELS_FILE (e.g. your product categories).
+# People and animals
+person
+baby
+dog
+cat
+bird
+horse
+cow
+sheep
+fish
+butterfly
+insect
+rabbit
+elephant
+lion
+tiger
+bear
+monkey
+# Plants and nature
+flower
+tree
+houseplant
+cactus
+leaf
+mushroom
+mountain
+beach
+forest
+river
+waterfall
+desert
+snow
+sky
+sunset
+# Places and buildings
+building
+house
+skyscraper
+bridge
+church
+temple
+castle
+street
+city skyline
+park
+kitchen
+bedroom
+living room
+bathroom
+office
+restaurant
+# Vehicles
+car
+truck
+bus
+motorcycle
+bicycle
+scooter
+train
+airplane
+boat
+ship
+# Food and drink
+pizza
+burger
+sandwich
+salad
+pasta
+sushi
+noodles
+rice dish
+bread
+cake
+cookie
+ice cream
+donut
+fruit
+apple
+banana
+orange
+strawberry
+vegetables
+coffee
+tea
+wine
+beer
+juice
+bottled water
+# Clothing and accessories
+t-shirt
+shirt
+dress
+jacket
+coat
+hoodie
+sweater
+jeans
+trousers
+shorts
+skirt
+suit
+sneakers
+boots
+high heels
+sandals
+hat
+cap
+scarf
+gloves
+socks
+handbag
+backpack
+wallet
+belt
+sunglasses
+eyeglasses
+wristwatch
+necklace
+ring
+earrings
+bracelet
+# Electronics
+smartphone
+laptop
+desktop computer
+computer monitor
+keyboard
+computer mouse
+tablet
+television
+camera
+headphones
+earbuds
+speaker
+smartwatch
+game controller
+video game console
+printer
+router
+charger
+cable
+drone
+# Home and furniture
+chair
+sofa
+table
+desk
+bed
+lamp
+shelf
+cabinet
+mirror
+rug
+curtains
+pillow
+blanket
+clock
+vase
+candle
+picture frame
+# Kitchen and appliances
+refrigerator
+microwave
+oven
+stove
+blender
+toaster
+coffee maker
+kettle
+cooking pot
+frying pan
+knife
+plate
+bowl
+cup
+mug
+glass
+bottle
+# Personal care
+perfume
+lipstick
+makeup
+skincare product
+shampoo
+toothbrush
+hairbrush
+# Sports and leisure
+football
+basketball
+tennis racket
+golf club
+skateboard
+surfboard
+skis
+yoga mat
+dumbbell
+guitar
+piano
+violin
+drums
+# Office and school
+book
+notebook
+pen
+pencil
+scissors
+paper document
+envelope
+calculator
+# Tools and misc
+hammer
+screwdriver
+wrench
+drill
+toy
+teddy bear
+umbrella
+suitcase
+key
+logo
+text
+painting
+drawing
+map

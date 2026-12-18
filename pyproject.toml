@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "image-search-engine"
+version = "0.1.0"
+description = "Google Lens-style visual search: search an image catalog by image, image region, or text."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "numpy>=1.26",
+    "pillow>=10.3",
+    "torch>=2.2",
+    "open-clip-torch>=2.24",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "httpx>=0.27",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+image-search = "image_search.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["image_search*"]
+
+[tool.setuptools.package-data]
+image_search = ["labels.txt", "static/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["model: tests that download and run the real CLIP model (set IMAGE_SEARCH_RUN_MODEL_TESTS=1)"]

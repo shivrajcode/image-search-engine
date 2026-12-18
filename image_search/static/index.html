@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image Search</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" aria-label="Image Search">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"
+              fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span>Image Search</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" role="tab" data-view="search" aria-selected="true">Search</button>
+      <button class="tab" role="tab" data-view="add" aria-selected="false">Add images</button>
+      <button class="tab" role="tab" data-view="catalog" aria-selected="false">
+        Catalog <span class="count" id="catalog-count"></span>
+      </button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Search ------------------------------------------------------------------------>
+    <section class="view" id="view-search">
+      <form class="textsearch" id="text-form" autocomplete="off">
+        <input id="text-query" type="search" maxlength="500"
+               placeholder="Describe what you're looking for, e.g. “red running shoes”">
+        <button type="submit" class="btn primary">Search</button>
+      </form>
+
+      <div class="search-layout">
+        <div class="query-panel">
+          <div class="dropzone" id="dropzone" tabindex="0" role="button"
+               aria-label="Choose, drop or paste an image to search with">
+            <input type="file" id="query-file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" hidden>
+            <div class="dropzone-empty" id="dropzone-empty">
+              <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
+                <path d="M4 16l4.6-4.6a2 2 0 0 1 2.8 0L16 16m-2-2 1.6-1.6a2 2 0 0 1 2.8 0L20 14M14 8h.01M6 20h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"
+                      fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+              <strong>Search with an image</strong>
+              <span>Drop an image here, paste it, or <u>browse</u></span>
+            </div>
+            <div class="stage" id="stage" hidden>
+              <img id="query-image" alt="Your query image" draggable="false">
+              <div class="selection" id="selection" hidden></div>
+            </div>
+          </div>
+          <div class="query-actions" id="query-actions" hidden>
+            <span class="hint">Drag on the image to search a region.</span>
+            <button class="btn" id="reset-region" type="button">Whole image</button>
+            <button class="btn" id="new-image" type="button">New image</button>
+          </div>
+        </div>
+
+        <div class="results-panel">
+          <div class="labels" id="labels" hidden>
+            <h2>Looks like</h2>
+            <ul class="chips" id="label-chips"></ul>
+          </div>
+          <div class="results-header">
+            <h2 id="results-title">Results</h2>
+            <span class="status" id="search-status" role="status" aria-live="polite"></span>
+          </div>
+          <div class="grid" id="results"></div>
+          <p class="empty" id="results-empty">Search with an image or a description to see matches from your catalog.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add --------------------------------------------------------------------------->
+    <section class="view" id="view-add" hidden>
+      <form class="add-form" id="add-form">
+        <h2>Add images to the catalog</h2>
+        <label class="field">
+          <span>Images</span>
+          <input type="file" id="add-files" multiple required
+                 accept="image/jpeg,image/png,image/webp,image/gif,image/bmp">
+        </label>
+        <label class="field">
+          <span>Title <em>(optional, applied to every selected image)</em></span>
+          <input type="text" id="add-title" maxlength="300" placeholder="Nike Pegasus 41 — red">
+        </label>
+        <label class="field">
+          <span>Product / source URL <em>(optional)</em></span>
+          <input type="url" id="add-url" maxlength="2048" placeholder="https://shop.example.com/item/123">
+        </label>
+        <label class="field">
+          <span>Tags <em>(optional, comma-separated)</em></span>
+          <input type="text" id="add-tags" placeholder="shoes, running, red">
+        </label>
+        <button type="submit" class="btn primary" id="add-submit">Add to catalog</button>
+        <ul class="upload-log" id="upload-log" aria-live="polite"></ul>
+      </form>
+    </section>
+
+    <!-- Catalog ----------------------------------------------------------------------->
+    <section class="view" id="view-catalog" hidden>
+      <div class="results-header">
+        <h2>Catalog</h2>
+        <span class="status" id="catalog-status" role="status" aria-live="polite"></span>
+      </div>
+      <div class="grid" id="catalog"></div>
+      <p class="empty" id="catalog-empty" hidden>The catalog is empty. Add images to start searching.</p>
+      <div class="more"><button class="btn" id="catalog-more" type="button" hidden>Load more</button></div>
+    </section>
+  </main>
+
+  <template id="card-template">
+    <article class="card">
+      <a class="thumb" target="_blank" rel="noopener noreferrer"><img loading="lazy" alt=""></a>
+      <div class="card-body">
+        <h3 class="card-title"></h3>
+        <p class="card-meta"></p>
+        <div class="card-actions">
+          <button class="link similar" type="button">Similar</button>
+          <a class="link source" target="_blank" rel="noopener noreferrer nofollow">Visit ↗</a>
+          <button class="link danger delete" type="button" hidden>Delete</button>
+        </div>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
