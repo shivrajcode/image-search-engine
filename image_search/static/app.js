@@ -6,7 +6,9 @@ const MIN_REGION = 0.03; // a drag smaller than 3% of the image is treated as a 
 const state = {
   queryFile: null,        // File the user searches with
   region: null,           // {x, y, w, h} in 0..1 image coordinates, or null for whole image
-  controller: null,       // AbortController of the in-flight search
+  controller: null,       // AbortController of the in-flight catalog search
+  webController: null,    // AbortController of the in-flight web search
+  webEnabled: false,      // server has a web search provider configured
   catalogOffset: 0,
   catalogLoaded: false,
 };
@@ -32,6 +34,12 @@ function startRequest() {
   return state.controller.signal;
 }
 
+function startWebRequest() {
+  if (state.webController) state.webController.abort();
+  state.webController = new AbortController();
+  return state.webController.signal;
+}
+
 // -- Views -----------------------------------------------------------------------------
 
 function showView(name) {
@@ -55,6 +63,7 @@ async function refreshCount() {
   try {
     const health = await api("/api/health");
     $("#catalog-count").textContent = `(${health.images})`;
+    state.webEnabled = health.web_search;
   } catch {
     $("#catalog-count").textContent = "";
   }
@@ -140,11 +149,109 @@ function renderLabels(labels) {
   $("#labels").hidden = labels.length === 0;
 }
 
+// -- Web results -----------------------------------------------------------------------
+
+function renderWebCard(match) {
+  const node = $("#web-card-template").content.firstElementChild.cloneNode(true);
+  const thumb = node.querySelector(".thumb");
+  thumb.href = match.link;
+  const img = thumb.querySelector("img");
+  if (match.thumbnail) {
+    img.src = match.thumbnail;
+    img.alt = match.title;
+  } else {
+    img.remove();
+  }
+  node.querySelector(".card-title").textContent = match.title;
+  node.querySelector(".card-title").title = match.title;
+
+  const source = node.querySelector(".card-source");
+  const favicon = source.querySelector(".favicon");
+  if (match.source_icon) favicon.src = match.source_icon;
+  else favicon.remove();
+  source.querySelector("span").textContent = match.source || new URL(match.link).hostname;
+
+  const meta = node.querySelector(".card-meta");
+  if (match.price) {
+    node.querySelector(".card-price").textContent = match.price.value;
+    if (match.in_stock !== null) {
+      const stock = document.createElement("span");
+      stock.className = match.in_stock ? "in-stock" : "out-of-stock";
+      stock.textContent = match.in_stock ? "In stock" : "Out of stock";
+      meta.append(stock);
+    }
+  }
+  if (match.rating !== null) {
+    if (meta.childNodes.length) meta.append(" · ");
+    const reviews = match.reviews !== null ? ` (${match.reviews.toLocaleString()})` : "";
+    meta.append(`★ ${match.rating.toFixed(1)}${reviews}`);
+  }
+
+  const action = node.querySelector(".buy");
+  action.href = match.link;
+  action.textContent = match.price ? "Buy ↗" : "Visit ↗";
+  action.classList.toggle("primary", Boolean(match.price));
+  return node;
+}
+
+function hideWeb() {
+  if (state.webController) state.webController.abort();
+  $("#web").hidden = true;
+}
+
+function renderWeb(data) {
+  $("#shop").replaceChildren(...data.products.map(renderWebCard));
+  $("#shop-section").hidden = data.products.length === 0;
+  $("#pages").replaceChildren(...data.pages.map(renderWebCard));
+  $("#pages-section").hidden = data.pages.length === 0;
+
+  $("#related").replaceChildren(
+    ...data.related
+      .filter((r) => r.link)
+      .map((r) => {
+        const li = document.createElement("li");
+        const chip = document.createElement("a");
+        chip.className = "chip";
+        chip.href = r.link;
+        chip.target = "_blank";
+        chip.rel = "noopener noreferrer";
+        chip.textContent = `🔍 ${r.query}`;
+        li.append(chip);
+        return li;
+      }),
+  );
+
+  const lens = $("#lens-link");
+  lens.hidden = !data.google_lens_url;
+  if (data.google_lens_url) lens.href = data.google_lens_url;
+
+  const total = data.products.length + data.pages.length;
+  setStatus(
+    $("#web-status"),
+    total
+      ? `${data.products.length} to buy · ${data.pages.length} ${data.pages.length === 1 ? "page" : "pages"}`
+      : "No matches found on the web.",
+  );
+}
+
+async function searchWeb(form) {
+  if (!state.webEnabled) return;
+  const status = $("#web-status");
+  $("#web").hidden = false;
+  for (const id of ["#shop-section", "#pages-section", "#lens-link"]) $(id).hidden = true;
+  $("#related").replaceChildren();
+  setStatus(status, "Searching the web…");
+  try {
+    const signal = startWebRequest();
+    renderWeb(await api("/api/search/web", { method: "POST", body: form, signal }));
+  } catch (err) {
+    if (err.name !== "AbortError") setStatus(status, err.message, true);
+  }
+}
+
 // -- Searches --------------------------------------------------------------------------
 
-async function searchImage() {
-  if (!state.queryFile) return;
-  const status = $("#search-status");
+function queryForm() {
   const form = new FormData();
   form.append("file", state.queryFile);
   if (state.region) {
@@ -153,12 +260,19 @@ async function searchImage() {
     form.append("crop_w", state.region.w.toFixed(5));
     form.append("crop_h", state.region.h.toFixed(5));
   }
+  return form;
+}
+
+async function searchImage() {
+  if (!state.queryFile) return;
+  const status = $("#search-status");
+  searchWeb(queryForm());
   setStatus(status, "Searching…");
   try {
     const signal = startRequest();
-    const data = await api("/api/search/image", { method: "POST", body: form, signal });
+    const data = await api("/api/search/image", { method: "POST", body: queryForm(), signal });
     renderLabels(data.labels);
-    renderResults(data.results, state.region ? "Matches for the selected region" : "Visual matches");
+    renderResults(data.results, "In your catalog");
     setStatus(status, `${data.results.length} results`);
   } catch (err) {
     if (err.name !== "AbortError") setStatus(status, err.message, true);
@@ -172,6 +286,7 @@ async function searchText(query) {
     const signal = startRequest();
     const data = await api(`/api/search/text?q=${encodeURIComponent(query)}`, { signal });
     $("#labels").hidden = true;
+    hideWeb();
     renderResults(data.results, `Results for “${query}”`);
     setStatus(status, `${data.results.length} results`);
   } catch (err) {
@@ -187,6 +302,7 @@ async function searchSimilar(image) {
     const signal = startRequest();
     const data = await api(`/api/images/${image.id}/similar`, { signal });
     $("#labels").hidden = true;
+    hideWeb();
     renderResults(data.results, `Similar to “${image.title || image.original_name || `#${image.id}`}”`);
     setStatus(status, `${data.results.length} results`);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -221,6 +337,7 @@ function clearQuery() {
   img.removeAttribute("src");
   state.queryFile = null;
   state.region = null;
+  hideWeb();
   $("#stage").hidden = true;
   $("#selection").hidden = true;
   $("#dropzone-empty").hidden = false;
